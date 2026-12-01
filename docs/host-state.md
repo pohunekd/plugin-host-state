@@ -8,7 +8,7 @@ to the coordinator. The coordinator side (collector, adapter, placement) stays i
 
 ## Package contents
 
-`plugin:build` assembles one per-target directory:
+`cargo run --locked --manifest-path xtask/Cargo.toml -- build` assembles one per-target directory:
 
 ```text
 moc-host-state-<version>-<target>/
@@ -27,15 +27,16 @@ and a fleet-wide hostname map would put private hostnames into a distributed art
 ## Building and checking the digest
 
 ```sh
-bun run plugin:digest
-bun run plugin:build --out <dir> --target <triple>
+cargo run --locked --manifest-path xtask/Cargo.toml -- digest
+cargo run --locked --manifest-path xtask/Cargo.toml -- build --out <dir> --target <triple>
+cargo run --locked --manifest-path xtask/Cargo.toml -- package-check <dir> [<dir>]
 ```
 
 `--out` and `--target` are required. `--out` must be absent or an empty
-directory; the script never overwrites. `--target` is `x86_64-unknown-linux-musl`
+directory; `build` never overwrites. `--target` is `x86_64-unknown-linux-musl`
 or `aarch64-apple-darwin` and must match the build host OS (`linux` or `darwin`);
 otherwise the build exits 2 before running cargo.
-`plugin:build` refuses to build when `plugin:digest` does not match, so a stale
+`build` refuses to build when the digest does not match, so a stale
 digest cannot be built.
 
 The source digest pins the source inputs of the Rust crate: `Cargo.toml`,
@@ -43,23 +44,36 @@ The source digest pins the source inputs of the Rust crate: `Cargo.toml`,
 `crates/moc-host-state/src/` (recursive), `config/plugin.json`, `config/probe.json`
 and every `config/scenarios/*.json` file. The toolchain is recorded separately as
 `rustcVersion` and `cargoTarget` in `build.json`.
-`plugin:digest` prints the digest and exits 0 only when it equals
+
+The build tooling is the `xtask` crate and it keeps its own workspace and
+`xtask/Cargo.lock`, so its dependencies never move the repository lockfile or the
+digest of a released version: the digest covers the shipped crate only, and one
+version must keep one binary. `package-check <dir> [<dir>]` validates a built
+package afterwards: the directory name, `build.json` (`packageId`, `version`,
+`command`, `sourceDigest`, `gitCommit`, `rustcVersion`, `cargoTarget`,
+`binarySha256`), the `0755` binary mode and, given a second directory, that both
+binaries hash the same.
+
+`digest` prints the digest and exits 0 only when it equals
 `sourceDigest` in `config/package.json`. It exits 2 with
 `plugin:digest: <file>: include_str!/include_bytes! is not allowed` when a crate
 source file matches `/\binclude_(str|bytes)\b/`, and as a fast early check with
 `plugin:digest: <file>: include!/#[path] is not allowed` when a crate source file
 matches `/\binclude\b/`, `/\bcfg_attr\b/` or `/#\s*!?\s*\[\s*path\b/` (text regexes cannot cover every Rust
 token spelling, so the authoritative guard is the compiler's dep-info in
-`plugin:build`). It also exits 2 with `plugin:digest: <file>: <key> is not allowed`
-when `crates/moc-host-state/Cargo.toml` or `Cargo.toml` parsed with `Bun.TOML.parse`
+`build`). It also exits 2 with `plugin:digest: <file>: <key> is not allowed`
+when `crates/moc-host-state/Cargo.toml` or `Cargo.toml` parsed as TOML
 has `package.build` not `false`, `lib.path` or `bin[].path` not under `src/` or containing a `..` segment, any
 `dependencies`/`dev-dependencies`/`build-dependencies` (including `target.*` and
 `workspace.dependencies` in the root manifest) entry with a `path` key, or the root
-manifest has `patch` or `replace`, and exits 2 with `plugin:digest: <file>: cannot parse manifest` when `Bun.TOML.parse` fails. It also exits 2 with
+manifest has `patch` or `replace`, and exits 2 with `plugin:digest: <file>: cannot parse manifest` when the TOML parse fails. It also exits 2 with
 `plugin:digest: <path> is not allowed (it changes the build outside the digest inputs)`
 when any of `crates/moc-host-state/build.rs`, `.cargo/config.toml`, `.cargo/config`,
-`rust-toolchain` or `rust-toolchain.toml` exists.
-`plugin:build` is the authoritative guard: after a successful cargo build it reads
+`rust-toolchain` or `rust-toolchain.toml` exists, and with
+`plugin:digest: <path> is not allowed (symlinked source file)` when a file under
+`crates/moc-host-state/src/` is a symbolic link (it would leave the digest while
+still being compiled).
+`build` is the authoritative guard: after a successful cargo build it reads
 `<root>/target/<triple>/release/moc-host-state.d`, ignores empty and `#` lines,
 takes the rule whose target is the built binary (first line with an unescaped `:` after
 the target path), splits prerequisites on unescaped whitespace handling `\ `, and exits
@@ -113,7 +127,7 @@ Built packages are never committed (`dist/` is gitignored). The owner builds eac
 workflow (`.github/workflows/host-state-package.yml`) via `workflow_dispatch`; only
 a `workflow_dispatch` run uploads the tarballs (`actions/upload-artifact@v4` with
 `if: github.event_name == 'workflow_dispatch'`). A pull request that touches the
-workflow or `scripts/host-state-build.ts` only checks the build (no upload). Download
+workflow or `xtask/` only checks the build (no upload). Download
 artifacts from a `workflow_dispatch` run with `gh run download`, then extract on the
 host with `tar -xzf` (keeps `0755`).
 
@@ -131,4 +145,4 @@ Rollback is `pohunek plugin select moc.host-state --version <previous>` (for exa
 
 ## Rust probe
 
-The probe lives in `crates/moc-host-state/` and is checked with `cargo fmt --all -- --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked -- --test-threads=1` (the two tests in `tests/binary.rs` race on exec of a freshly written file when run in parallel). Behaviour notes are in `crates/moc-host-state/src/lib.rs`. Packaging uses the Rust binary as `moc-host-state-0.6.0-<target>/` with `bin/moc-host-state` and `build.json` fields `rustcVersion`, `cargoTarget` and `binarySha256`.
+The probe lives in `crates/moc-host-state/` and is checked with `cargo fmt --all -- --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` (the tests run in parallel). Behaviour notes are in `crates/moc-host-state/src/lib.rs`. The build tooling is a separate workspace and is checked with the same three commands plus `--manifest-path xtask/Cargo.toml`. Packaging uses the Rust binary as `moc-host-state-0.6.0-<target>/` with `bin/moc-host-state` and `build.json` fields `rustcVersion`, `cargoTarget` and `binarySha256`.

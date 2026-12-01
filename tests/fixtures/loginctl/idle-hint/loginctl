@@ -1,0 +1,14 @@
+#!/bin/sh
+# loginctl double for the unattended-window case with no sessions at all: an
+# empty session list and a manager idle hint since 2026-10-27T00:00:00Z.
+case "$*" in
+  "list-sessions --no-legend")
+    ;;
+  "show-session -p IdleHint -p IdleSinceHint")
+    echo "IdleHint=yes"
+    echo "IdleSinceHint=1793059200000000"
+    ;;
+  *)
+    exit 2
+    ;;
+esac

@@ -13,7 +13,7 @@ Extracted from `pohunekd/means-of-compute` at 71f3bf3. Paths it came from:
 - `crates/moc-host-state/`, `Cargo.toml`, `Cargo.lock`
 - `config/plugin.json`, `config/probe.json`, `config/scenarios/`; the `package`
   section of `config/host-state.json` became `config/package.json`
-- `scripts/host-state-build.ts`, `scripts/host-state-digest.ts`
+- `scripts/host-state-build.ts`, `scripts/host-state-digest.ts` (now the `xtask` crate)
 - `.github/workflows/host-state-package.yml`
 - `contracts/v1/host-capacity.schema.json` and the `host-capacity*.json` fixtures
 - `tests/fixtures/{loginctl,macos-tools,probe}`
@@ -21,14 +21,22 @@ Extracted from `pohunekd/means-of-compute` at 71f3bf3. Paths it came from:
 
 ## Build
 
+The build tooling is the `xtask` crate; it needs no JavaScript runtime.
+
 ```sh
-bun install --frozen-lockfile
-bun run plugin:digest
-bun run plugin:build --out <dir> --target x86_64-unknown-linux-musl   # or aarch64-apple-darwin
-cargo test --locked -- --test-threads=1
+cargo run --locked --manifest-path xtask/Cargo.toml -- digest
+cargo run --locked --manifest-path xtask/Cargo.toml -- build --out <dir> --target x86_64-unknown-linux-musl   # or aarch64-apple-darwin
+cargo test --locked
 ```
 
-`plugin:build` runs in a git checkout (it records `git rev-parse HEAD` in
+The tooling is its own workspace with its own `xtask/Cargo.lock`, so its
+dependencies never move the repository lockfile or the source digest of a
+released version.
+
+There is no `cargo xtask` alias: an alias would need `.cargo/config.toml`, which
+the digest rejects because it changes the build outside the digest inputs.
+
+`build` runs in a git checkout (it records `git rev-parse HEAD` in
 `build.json`) and refuses to build when the source digest in
 `config/package.json` does not match. See `docs/host-state.md` for the package
 layout, the digest rules and the version rule.
@@ -54,7 +62,7 @@ The plugin prints a `HostCapacity` document that validates against
 `contracts/v1/host-capacity.schema.json`. Check a document with:
 
 ```sh
-dist/moc-host-state-0.6.0-<target>/bin/moc-host-state --scenario desktop-mains | bun run contract:check -
+dist/moc-host-state-0.6.0-<target>/bin/moc-host-state --scenario desktop-mains | cargo run --locked --manifest-path xtask/Cargo.toml -- contract-check -
 ```
 
 ## License

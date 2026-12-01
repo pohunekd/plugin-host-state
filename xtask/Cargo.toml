@@ -1,3 +1,9 @@
+[workspace]
+# Its own workspace and lockfile on purpose: `jsonschema` and `toml` would
+# otherwise move entries in the repository lockfile, the host-state source
+# digest would move with it, and one version would ship two different binaries.
+# The build tooling must never be a reason to bump the plugin version.
+
 [package]
 name = "xtask"
 version = "0.0.0"

@@ -8,7 +8,7 @@ to the coordinator. The coordinator side (collector, adapter, placement) stays i
 
 ## Package contents
 
-`cargo run --locked -p xtask -- build` assembles one per-target directory:
+`cargo run --locked --manifest-path xtask/Cargo.toml -- build` assembles one per-target directory:
 
 ```text
 moc-host-state-<version>-<target>/
@@ -27,12 +27,13 @@ and a fleet-wide hostname map would put private hostnames into a distributed art
 ## Building and checking the digest
 
 ```sh
-cargo run --locked -p xtask -- digest
-cargo run --locked -p xtask -- build --out <dir> --target <triple>
+cargo run --locked --manifest-path xtask/Cargo.toml -- digest
+cargo run --locked --manifest-path xtask/Cargo.toml -- build --out <dir> --target <triple>
+cargo run --locked --manifest-path xtask/Cargo.toml -- package-check <dir> [<dir>]
 ```
 
 `--out` and `--target` are required. `--out` must be absent or an empty
-directory; the script never overwrites. `--target` is `x86_64-unknown-linux-musl`
+directory; `build` never overwrites. `--target` is `x86_64-unknown-linux-musl`
 or `aarch64-apple-darwin` and must match the build host OS (`linux` or `darwin`);
 otherwise the build exits 2 before running cargo.
 `build` refuses to build when the digest does not match, so a stale
@@ -43,6 +44,16 @@ The source digest pins the source inputs of the Rust crate: `Cargo.toml`,
 `crates/moc-host-state/src/` (recursive), `config/plugin.json`, `config/probe.json`
 and every `config/scenarios/*.json` file. The toolchain is recorded separately as
 `rustcVersion` and `cargoTarget` in `build.json`.
+
+The build tooling is the `xtask` crate and it keeps its own workspace and
+`xtask/Cargo.lock`, so its dependencies never move the repository lockfile or the
+digest of a released version: the digest covers the shipped crate only, and one
+version must keep one binary. `package-check <dir> [<dir>]` validates a built
+package afterwards: the directory name, `build.json` (`packageId`, `version`,
+`command`, `sourceDigest`, `gitCommit`, `rustcVersion`, `cargoTarget`,
+`binarySha256`), the `0755` binary mode and, given a second directory, that both
+binaries hash the same.
+
 `digest` prints the digest and exits 0 only when it equals
 `sourceDigest` in `config/package.json`. It exits 2 with
 `plugin:digest: <file>: include_str!/include_bytes! is not allowed` when a crate
@@ -58,7 +69,10 @@ has `package.build` not `false`, `lib.path` or `bin[].path` not under `src/` or 
 manifest has `patch` or `replace`, and exits 2 with `plugin:digest: <file>: cannot parse manifest` when the TOML parse fails. It also exits 2 with
 `plugin:digest: <path> is not allowed (it changes the build outside the digest inputs)`
 when any of `crates/moc-host-state/build.rs`, `.cargo/config.toml`, `.cargo/config`,
-`rust-toolchain` or `rust-toolchain.toml` exists.
+`rust-toolchain` or `rust-toolchain.toml` exists, and with
+`plugin:digest: <path> is not allowed (symlinked source file)` when a file under
+`crates/moc-host-state/src/` is a symbolic link (it would leave the digest while
+still being compiled).
 `build` is the authoritative guard: after a successful cargo build it reads
 `<root>/target/<triple>/release/moc-host-state.d`, ignores empty and `#` lines,
 takes the rule whose target is the built binary (first line with an unescaped `:` after
@@ -131,4 +145,4 @@ Rollback is `pohunek plugin select moc.host-state --version <previous>` (for exa
 
 ## Rust probe
 
-The probe lives in `crates/moc-host-state/` and is checked with `cargo fmt --all -- --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` (the tests run in parallel). Behaviour notes are in `crates/moc-host-state/src/lib.rs`. Packaging uses the Rust binary as `moc-host-state-0.6.0-<target>/` with `bin/moc-host-state` and `build.json` fields `rustcVersion`, `cargoTarget` and `binarySha256`.
+The probe lives in `crates/moc-host-state/` and is checked with `cargo fmt --all -- --check`, `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` (the tests run in parallel). Behaviour notes are in `crates/moc-host-state/src/lib.rs`. The build tooling is a separate workspace and is checked with the same three commands plus `--manifest-path xtask/Cargo.toml`. Packaging uses the Rust binary as `moc-host-state-0.6.0-<target>/` with `bin/moc-host-state` and `build.json` fields `rustcVersion`, `cargoTarget` and `binarySha256`.

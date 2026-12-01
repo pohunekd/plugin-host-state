@@ -79,6 +79,13 @@ fn collect_src_files(dir: &Path, base: &str, out: &mut BTreeSet<String>) -> Resu
         let file_type = entry
             .file_type()
             .map_err(|error| fail(format!("{relative}: cannot stat: {error}")))?;
+        if file_type.is_symlink() {
+            // `entry.file_type` does not follow the link, so a symlink would
+            // otherwise drop out of the digest while still being compiled.
+            return Err(fail(format!(
+                "{relative} is not allowed (symlinked source file)"
+            )));
+        }
         if file_type.is_dir() {
             collect_src_files(&entry.path(), &relative, out)?;
         } else if file_type.is_file() {

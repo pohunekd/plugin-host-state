@@ -24,10 +24,14 @@ Extracted from `pohunekd/means-of-compute` at 71f3bf3. Paths it came from:
 The build tooling is the `xtask` crate; it needs no JavaScript runtime.
 
 ```sh
-cargo run --locked -p xtask -- digest
-cargo run --locked -p xtask -- build --out <dir> --target x86_64-unknown-linux-musl   # or aarch64-apple-darwin
+cargo run --locked --manifest-path xtask/Cargo.toml -- digest
+cargo run --locked --manifest-path xtask/Cargo.toml -- build --out <dir> --target x86_64-unknown-linux-musl   # or aarch64-apple-darwin
 cargo test --locked
 ```
+
+The tooling is its own workspace with its own `xtask/Cargo.lock`, so its
+dependencies never move the repository lockfile or the source digest of a
+released version.
 
 There is no `cargo xtask` alias: an alias would need `.cargo/config.toml`, which
 the digest rejects because it changes the build outside the digest inputs.
@@ -58,7 +62,7 @@ The plugin prints a `HostCapacity` document that validates against
 `contracts/v1/host-capacity.schema.json`. Check a document with:
 
 ```sh
-dist/moc-host-state-0.6.0-<target>/bin/moc-host-state --scenario desktop-mains | cargo run --locked -p xtask -- contract-check -
+dist/moc-host-state-0.6.0-<target>/bin/moc-host-state --scenario desktop-mains | cargo run --locked --manifest-path xtask/Cargo.toml -- contract-check -
 ```
 
 ## License

@@ -1,6 +1,6 @@
 //! Checks a built plugin package directory.
 //!
-//! Usage: `cargo run --locked -p xtask -- package-check <dir> [<dir>]`
+//! Usage: `cargo run --locked --manifest-path xtask/Cargo.toml -- package-check <dir> [<dir>]`
 //!
 //! With one directory it verifies the binary mode (`0755`), that `build.json`
 //! carries every expected field and that `binarySha256` matches the binary. With
@@ -106,7 +106,7 @@ fn verify(package: &Package) -> Result<(), Failure> {
 pub fn run(_root: &Path, args: &[String]) -> Result<(), Failure> {
     if args.is_empty() || args.len() > 2 {
         return Err(Failure::new(
-            "Usage: cargo run --locked -p xtask -- package-check <dir> [<dir>]",
+            "Usage: cargo run --locked --manifest-path xtask/Cargo.toml -- package-check <dir> [<dir>]",
             1,
         ));
     }

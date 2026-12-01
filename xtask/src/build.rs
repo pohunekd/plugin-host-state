@@ -1,6 +1,6 @@
 //! Builds the host-state plugin package directory.
 //!
-//! Usage: `cargo run --locked -p xtask -- build --out <dir> --target <triple>`
+//! Usage: `cargo run --locked --manifest-path xtask/Cargo.toml -- build --out <dir> --target <triple>`
 //!
 //! The authoritative guard for external file inclusion is the dep-info check
 //! after cargo succeeds: it reads `target/<triple>/release/moc-host-state.d` and
@@ -78,7 +78,7 @@ fn parse_args(args: &[String]) -> Result<(String, String), Failure> {
     match (out, target) {
         (Some(out), Some(target)) => Ok((out, target)),
         _ => Err(usage_error(
-            "usage: cargo run --locked -p xtask -- build --out <dir> --target <triple>",
+            "usage: cargo run --locked --manifest-path xtask/Cargo.toml -- build --out <dir> --target <triple>",
         )),
     }
 }
@@ -304,6 +304,9 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), Failure> {
             ])
             .arg(&target_dir)
             .args(["-p", "moc-host-state"])
+            // The tooling is its own workspace, so cargo must be told which
+            // workspace to build even when xtask is invoked from elsewhere.
+            .current_dir(root)
             .env_remove("RUSTFLAGS")
             .env_remove("CARGO_ENCODED_RUSTFLAGS")
             .env_remove("CARGO_BUILD_DEP_INFO_BASEDIR")

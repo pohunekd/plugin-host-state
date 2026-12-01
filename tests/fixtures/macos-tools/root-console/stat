@@ -1,0 +1,4 @@
+#!/bin/sh
+# stat double for the Darwin logged-out case: the console owner is root.
+[ "$*" = "-f %Su /dev/console" ] || exit 2
+echo root

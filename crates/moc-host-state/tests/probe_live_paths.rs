@@ -1,3 +1,11 @@
+//! Live-path probe tests.
+//!
+//! Invariant: every executable this file runs is a committed fixture under
+//! `tests/fixtures/` with mode `0755`, never a file written at test runtime.
+//! A runtime write races with the sibling test's `fork`: the child inherits the
+//! write descriptor (`O_CLOEXEC` closes at `exec`, not at `fork`) and the exec of
+//! that path fails with `ETXTBSY`. Add a fixture file instead of writing one.
+
 use moc_host_state::output::to_json_line;
 use moc_host_state::platform::Platform;
 use moc_host_state::probe::{ProbeEnv, ProbeOptions};
@@ -109,6 +117,11 @@ fn unattended_window() {
         .to_string();
     let loginctl_wayland = root
         .join("tests/fixtures/loginctl/wayland-active/loginctl")
+        .to_str()
+        .unwrap()
+        .to_string();
+    let loginctl_idle_hint = root
+        .join("tests/fixtures/loginctl/idle-hint/loginctl")
         .to_str()
         .unwrap()
         .to_string();
@@ -292,19 +305,6 @@ fn unattended_window() {
             &host_path,
             r#"{"hostAlias":"laptop-b","unattended":{"start":"00:00","end":"00:00"}}"#,
         );
-        let loginctl_path = config_dir.join("loginctl");
-        fs::write(
-            &loginctl_path,
-            "#!/bin/sh\ncase \"$*\" in\n  \"list-sessions --no-legend\")\n    ;;\n  \"show-session -p IdleHint -p IdleSinceHint\")\n    echo \"IdleHint=yes\"\n    echo \"IdleSinceHint=1793059200000000\"\n    ;;\n  *)\n    exit 2\n    ;;\nesac\n",
-        )
-        .expect("write loginctl");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&loginctl_path).unwrap().permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&loginctl_path, perms).unwrap();
-        }
         let opts = ProbeOptions {
             config_dir: config_dir.clone(),
             facts_path: Some(facts_path.clone()),
@@ -312,7 +312,7 @@ fn unattended_window() {
         };
         let env = ProbeEnv {
             platform: Platform::Linux,
-            loginctl: loginctl_path.to_str().unwrap().to_string(),
+            loginctl: loginctl_idle_hint.clone(),
             nvidia_smi: "nvidia-smi".to_string(),
             local_minutes: local_minutes_utc,
             now_ms: now_ms_fixed,
@@ -355,6 +355,11 @@ fn darwin_branch_and_number_format() {
         .to_string();
     let ioreg_abs = root
         .join("tests/fixtures/macos-tools/bin/ioreg")
+        .to_str()
+        .unwrap()
+        .to_string();
+    let stat_root_console = root
+        .join("tests/fixtures/macos-tools/root-console/stat")
         .to_str()
         .unwrap()
         .to_string();
@@ -412,25 +417,7 @@ fn darwin_branch_and_number_format() {
 
     // second run — Darwin logged-out via root console owner
     {
-        let stat_path = std::env::temp_dir().join(format!(
-            "moc-stat-root-{}-{}",
-            std::process::id(),
-            rand_suffix()
-        ));
-        fs::write(
-            &stat_path,
-            "#!/bin/sh\n[ \"$*\" = \"-f %Su /dev/console\" ] || exit 2\necho root\n",
-        )
-        .expect("write stat");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mut perms = fs::metadata(&stat_path).unwrap().permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&stat_path, perms).unwrap();
-        }
-        let config_dir2 =
-            create_temp_config_with_macos_tools(stat_path.to_str().unwrap(), &ioreg_abs);
+        let config_dir2 = create_temp_config_with_macos_tools(&stat_root_console, &ioreg_abs);
         let facts_path2 = config_dir2.join("facts.json");
         write_facts(&facts_path2, facts_json.clone());
         let opts2 = ProbeOptions {
@@ -452,6 +439,5 @@ fn darwin_branch_and_number_format() {
         assert_eq!(output2.idleReason, "no user logged in, on AC power");
         assert_eq!(output2.secondsSinceInput, 3600.0);
         let _ = fs::remove_dir_all(&config_dir2);
-        let _ = fs::remove_file(&stat_path);
     }
 }

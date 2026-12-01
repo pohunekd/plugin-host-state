@@ -1,7 +1,7 @@
 //! Validates HostCapacity JSON against `contracts/v1/host-capacity.schema.json`.
 //!
-//! Usage: `cargo run --locked -p xtask -- contract-check`  (the committed fixtures)
-//!        `cargo run --locked -p xtask -- contract-check -` (one JSON document from stdin)
+//! Usage: `cargo run --locked --manifest-path xtask/Cargo.toml -- contract-check`  (the committed fixtures)
+//!        `cargo run --locked --manifest-path xtask/Cargo.toml -- contract-check -` (one JSON document from stdin)
 //!
 //! Rust equivalent of the former `scripts/host-capacity-check.ts`: draft 2020-12
 //! with `format` assertions enabled (the ajv-formats behaviour), same labels, same
@@ -111,7 +111,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), Failure> {
         }
         Some(_) => {
             return Err(Failure::new(
-                "Usage: cargo run --locked -p xtask -- contract-check [-]",
+                "Usage: cargo run --locked --manifest-path xtask/Cargo.toml -- contract-check [-]",
                 1,
             ));
         }

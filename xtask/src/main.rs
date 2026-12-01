@@ -1,13 +1,15 @@
 //! Repository build tooling, replacing the former bun/TypeScript scripts.
 //!
 //! Usage:
-//!   cargo run --locked -p xtask -- digest [--config <path>]
-//!   cargo run --locked -p xtask -- build --out <dir> --target <triple>
-//!   cargo run --locked -p xtask -- contract-check [-]
-//!   cargo run --locked -p xtask -- package-check <dir> [<dir>]
+//!   cargo run --locked --manifest-path xtask/Cargo.toml -- digest [--config <path>]
+//!   cargo run --locked --manifest-path xtask/Cargo.toml -- build --out <dir> --target <triple>
+//!   cargo run --locked --manifest-path xtask/Cargo.toml -- contract-check [-]
+//!   cargo run --locked --manifest-path xtask/Cargo.toml -- package-check <dir> [<dir>]
 //!
 //! Every command runs from the repository root, which is the parent of this
-//! crate's manifest directory.
+//! crate's manifest directory. The crate is its own workspace with its own
+//! `xtask/Cargo.lock`, so its dependencies never move the repository lockfile
+//! or the digest of a released plugin version.
 
 use std::env;
 use std::path::PathBuf;
@@ -17,7 +19,7 @@ use xtask::{Failure, build, contract_check, digest, package_check};
 
 fn usage() -> String {
     [
-        "usage: cargo run --locked -p xtask -- <command>",
+        "usage: cargo run --locked --manifest-path xtask/Cargo.toml -- <command>",
         "  digest [--config <path>]                compute and check the source digest",
         "  build --out <dir> --target <triple>     build the plugin package directory",
         "  contract-check [-]                      validate HostCapacity JSON",

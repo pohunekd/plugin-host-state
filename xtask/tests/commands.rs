@@ -190,6 +190,49 @@ fn digest_rejects_a_build_script() {
 }
 
 #[test]
+fn digest_rejects_a_symlinked_source_file() {
+    let root = scratch("digest-symlink");
+    minimal_tree(&root);
+    let real = root.join("src-outside.rs");
+    write(&real, "pub fn g() {}\n");
+    let link = root.join("crates/moc-host-state/src/linked.rs");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let error = digest::compute(&root).unwrap_err();
+    assert_eq!(
+        error.message,
+        "plugin:digest: crates/moc-host-state/src/linked.rs is not allowed (symlinked source file)"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// The build tooling must stay out of the repository workspace: a shared lockfile
+/// would move the digest of an already released version and ship two different
+/// binaries under one version.
+#[test]
+fn tooling_is_its_own_workspace() {
+    let root = repo_root();
+    let manifest = fs::read_to_string(root.join("xtask/Cargo.toml")).unwrap();
+    assert!(
+        manifest.contains("[workspace]"),
+        "xtask/Cargo.toml must declare its own workspace"
+    );
+    assert!(
+        root.join("xtask/Cargo.lock").is_file(),
+        "xtask/Cargo.lock must be committed"
+    );
+    let workspace: toml::Value =
+        toml::from_str(&fs::read_to_string(root.join("Cargo.toml")).unwrap()).unwrap();
+    let members = workspace
+        .get("workspace")
+        .and_then(|table| table.get("members"))
+        .and_then(|value| value.as_array())
+        .expect("the root manifest lists workspace members");
+    let members: Vec<&str> = members.iter().filter_map(|value| value.as_str()).collect();
+    assert_eq!(members, vec!["crates/moc-host-state"]);
+}
+
+#[test]
 fn package_config_accepts_the_committed_file() {
     let config = package_config::load(&repo_root().join("config/package.json")).unwrap();
     assert_eq!(config.id, "moc.host-state");

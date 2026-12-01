@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/host-state-package.yml"
       - "xtask/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
 
 permissions:
   contents: read
@@ -29,7 +31,7 @@ jobs:
       - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy
       - run: rustup default 1.99.1
       - run: rustup target add ${{ matrix.target }}
-      - run: cargo run --locked -p xtask -- build --out dist --target ${{ matrix.target }}
+      - run: cargo run --locked --manifest-path xtask/Cargo.toml -- build --out dist --target ${{ matrix.target }}
       - name: check architecture (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -38,14 +40,14 @@ jobs:
       - name: check architecture (macOS)
         if: matrix.os == 'macos-latest'
         run: test "$(lipo -archs dist/moc-host-state-0.6.0-${{ matrix.target }}/bin/moc-host-state)" = arm64
-      - run: dist/moc-host-state-0.6.0-${{ matrix.target }}/bin/moc-host-state --scenario desktop-mains | cargo run --locked -p xtask -- contract-check -
+      - run: dist/moc-host-state-0.6.0-${{ matrix.target }}/bin/moc-host-state --scenario desktop-mains | cargo run --locked --manifest-path xtask/Cargo.toml -- contract-check -
       - name: check mode and binarySha256
-        run: cargo run --locked -p xtask -- package-check dist/moc-host-state-0.6.0-${{ matrix.target }}
+        run: cargo run --locked --manifest-path xtask/Cargo.toml -- package-check dist/moc-host-state-0.6.0-${{ matrix.target }}
       - name: check reproducible binarySha256
         run: |
           rm -rf target
-          cargo run --locked -p xtask -- build --out dist2 --target ${{ matrix.target }}
-          cargo run --locked -p xtask -- package-check dist/moc-host-state-0.6.0-${{ matrix.target }} dist2/moc-host-state-0.6.0-${{ matrix.target }}
+          cargo run --locked --manifest-path xtask/Cargo.toml -- build --out dist2 --target ${{ matrix.target }}
+          cargo run --locked --manifest-path xtask/Cargo.toml -- package-check dist/moc-host-state-0.6.0-${{ matrix.target }} dist2/moc-host-state-0.6.0-${{ matrix.target }}
       - run: tar -C dist -czf moc-host-state-0.6.0-${{ matrix.target }}.tar.gz moc-host-state-0.6.0-${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
